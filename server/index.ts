@@ -44,6 +44,10 @@ import {
   initStats,
   renderStatsHtml,
 } from './stats.js'
+import { sessionTokenFor } from './sessionTokens.js'
+import { hardenSocket, installProcessGuards } from './socketGuard.js'
+
+installProcessGuards()
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT) || 3001
@@ -198,6 +202,8 @@ function broadcastRoom(roomCode: string) {
 }
 
 io.on('connection', (socket) => {
+  hardenSocket(socket)
+
   socket.on('create', ({ name, roundCount, hostPlays, language, promptPack }, ack) => {
     try {
       const { room, playerId } = createRoom(
@@ -211,7 +217,7 @@ io.on('connection', (socket) => {
       )
       socket.join(room.code)
       const payload = { playerId, room: toPublicRoom(room, playerId) }
-      ack?.(payload)
+      ack?.({ ...payload, sessionToken: sessionTokenFor(room, playerId) })
       socket.emit('room', payload.room)
     } catch {
       ack?.({ error: 'Kunde inte skapa spel' })
@@ -244,7 +250,7 @@ io.on('connection', (socket) => {
       }
       socket.join(result.room.code)
       const payload = { playerId: result.playerId, room: toPublicRoom(result.room, result.playerId) }
-      ack?.(payload)
+      ack?.({ ...payload, sessionToken: sessionTokenFor(result.room, result.playerId) })
       socket.emit('room', payload.room)
       broadcastRoom(result.room.code)
     } catch {
@@ -252,16 +258,16 @@ io.on('connection', (socket) => {
     }
   })
 
-  socket.on('rejoin', ({ code, playerId }, ack) => {
+  socket.on('rejoin', ({ code, playerId, sessionToken }, ack) => {
     try {
-      const result = reconnectSocket(String(code ?? ''), String(playerId ?? ''), socket.id)
+      const result = reconnectSocket(String(code ?? ''), String(playerId ?? ''), socket.id, sessionToken)
       if ('error' in result) {
         ack?.(result)
         return
       }
       socket.join(result.code)
       const payload = { playerId, room: toPublicRoom(result, playerId) }
-      ack?.(payload)
+      ack?.({ ...payload, sessionToken: sessionTokenFor(result, String(playerId)) })
       socket.emit('room', payload.room)
       broadcastRoom(result.code)
     } catch {
