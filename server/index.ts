@@ -45,9 +45,17 @@ import {
   renderStatsHtml,
 } from './stats.js'
 import { sessionTokenFor } from './sessionTokens.js'
+import { createBootRecovery } from './bootRecovery.js'
+import { getRoom as getRoomForRecovery, hydrateRooms as hydrateForRecovery } from './rooms.js'
 import { hardenSocket, installProcessGuards } from './socketGuard.js'
 
 installProcessGuards()
+
+const recoverFromSnapshot = createBootRecovery({
+  load: loadSnapshot,
+  getRoom: getRoomForRecovery,
+  hydrate: hydrateForRecovery,
+})
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT) || 3001
@@ -233,9 +241,12 @@ io.on('connection', (socket) => {
     broadcastRoom(result.code)
   })
 
-  socket.on('join', ({ code, name }, ack) => {
+  socket.on('join', async ({ code, name }, ack) => {
     try {
-      const result = joinRoom(String(code ?? ''), String(name ?? ''), socket.id)
+      let result = joinRoom(String(code ?? ''), String(name ?? ''), socket.id)
+      if ('error' in result && (await recoverFromSnapshot(String(code ?? '')))) {
+        result = joinRoom(String(code ?? ''), String(name ?? ''), socket.id)
+      }
       if ('error' in result) {
         if (result.code === 'ROOM_FULL' && result.roomCode) {
           broadcastRoom(result.roomCode)
@@ -258,9 +269,12 @@ io.on('connection', (socket) => {
     }
   })
 
-  socket.on('rejoin', ({ code, playerId, sessionToken }, ack) => {
+  socket.on('rejoin', async ({ code, playerId, sessionToken }, ack) => {
     try {
-      const result = reconnectSocket(String(code ?? ''), String(playerId ?? ''), socket.id, sessionToken)
+      let result = reconnectSocket(String(code ?? ''), String(playerId ?? ''), socket.id, sessionToken)
+      if ('error' in result && (await recoverFromSnapshot(String(code ?? ''), String(playerId ?? '')))) {
+        result = reconnectSocket(String(code ?? ''), String(playerId ?? ''), socket.id, sessionToken)
+      }
       if ('error' in result) {
         ack?.(result)
         return
