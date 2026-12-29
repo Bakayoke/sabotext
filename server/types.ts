@@ -7,7 +7,7 @@ export type RoomStatus = 'lobby' | 'write' | 'sabotage' | 'vote' | 'reveal' | 'f
 export type RoundMode = 'normal' | 'wouldSend' | 'doubleSabotage' | 'finale'
 
 /** Host-picked prompt vibe for the match */
-export type PromptPack = 'mix' | 'work' | 'dating' | 'family' | 'chaos'
+export type PromptPack = 'mix' | 'work' | 'dating' | 'family' | 'chaos' | 'newyear'
 
 export type Player = {
   id: string

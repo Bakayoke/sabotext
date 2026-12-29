@@ -40,7 +40,7 @@ import { Confetti } from './ui'
 type Screen = 'home' | 'join' | 'find' | 'lobby' | 'play'
 
 const ROUND_OPTIONS = [8, 10, 12, 15, 20, 25]
-const PROMPT_PACKS: PromptPack[] = ['mix', 'work', 'dating', 'family', 'chaos']
+const PROMPT_PACKS: PromptPack[] = ['mix', 'work', 'dating', 'family', 'chaos', 'newyear']
 const FACTOPIA_URL = 'https://factopia.net'
 const PARTY_PATHS_URL = 'https://partypaths.com'
 const SCOURGEBORN_URL = 'https://scourgeborn.com'
@@ -411,6 +411,7 @@ function packLabel(s: ReturnType<typeof t>, pack: PromptPack) {
   if (pack === 'dating') return s.packDating
   if (pack === 'family') return s.packFamily
   if (pack === 'chaos') return s.packChaos
+  if (pack === 'newyear') return s.packNewYear
   return s.packMix
 }
 

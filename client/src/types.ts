@@ -1,6 +1,6 @@
 export type Lang = 'sv' | 'en'
 
-export type PromptPack = 'mix' | 'work' | 'dating' | 'family' | 'chaos'
+export type PromptPack = 'mix' | 'work' | 'dating' | 'family' | 'chaos' | 'newyear'
 
 export type PremiumTier = 'free' | 'party'
 

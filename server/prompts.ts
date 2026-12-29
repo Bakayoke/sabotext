@@ -1,3 +1,4 @@
+import { NEW_YEAR_PROMPTS } from './newYearPrompts.js'
 import type { Lang, Localized, Prompt, PromptPack } from './types.js'
 
 function L(sv: string, en: string): Localized {
@@ -657,7 +658,7 @@ export const PROMPTS: Prompt[] = [
   },
 ]
 
-const PACK_THEME_IDS: Record<Exclude<PromptPack, 'mix'>, string> = {
+const PACK_THEME_IDS: Record<Exclude<PromptPack, 'mix' | 'newyear'>, string> = {
   work: 'work',
   dating: 'dating',
   family: 'family',
@@ -665,7 +666,14 @@ const PACK_THEME_IDS: Record<Exclude<PromptPack, 'mix'>, string> = {
 }
 
 export function parsePromptPack(raw: unknown): PromptPack {
-  if (raw === 'work' || raw === 'dating' || raw === 'family' || raw === 'chaos' || raw === 'mix') {
+  if (
+    raw === 'work' ||
+    raw === 'dating' ||
+    raw === 'family' ||
+    raw === 'chaos' ||
+    raw === 'newyear' ||
+    raw === 'mix'
+  ) {
     return raw
   }
   return 'mix'
@@ -673,6 +681,7 @@ export function parsePromptPack(raw: unknown): PromptPack {
 
 function promptsForPack(pack: PromptPack): Prompt[] {
   if (pack === 'mix') return PROMPTS
+  if (pack === 'newyear') return NEW_YEAR_PROMPTS
   const themeId = PACK_THEME_IDS[pack]
   const theme = DAY_THEMES.find((t) => t.id === themeId)
   if (!theme) return PROMPTS
