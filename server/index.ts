@@ -36,7 +36,7 @@ import {
 } from './rooms.js'
 import { allPasses, restorePasses, setPassPersistHook } from './premium.js'
 import { buildSnapshot, flushPersist, initPersist, loadSnapshot, persistDiagnostics, scheduleSave } from './persist.js'
-import { funnelSnapshot, publicActivity, trackFunnel, type FunnelEvent } from './metrics.js'
+import { funnelSnapshot, publicActivity, trackFunnel } from './metrics.js'
 import { exampleHighlights, localize, todaysTheme } from './prompts.js'
 import {
   adminTokenOk,
@@ -123,9 +123,8 @@ app.get('/api/home', (req, res) => {
 })
 
 app.post('/api/metrics', (req, res) => {
-  const event = String(req.body?.event ?? '') as FunnelEvent
-  const meta = typeof req.body?.meta === 'string' ? req.body.meta : undefined
-  trackFunnel(event, meta)
+  // Everything else is counted by the server itself and must not be spoofable.
+  if (req.body?.event === 'share_results') trackFunnel('share_results')
   res.json({ ok: true })
 })
 

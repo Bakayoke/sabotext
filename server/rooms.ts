@@ -113,7 +113,7 @@ function scheduleSoftDisconnect(room: Room, playerId: string) {
       if (!p) return
       p.connected = false
       maybeTransferHost(r, true)
-      maybeAdvanceAfterDisconnect(r)
+      maybeAdvance(r)
       touch(r)
       broadcast(r.code)
     }, DISCONNECT_GRACE_MS),
@@ -271,11 +271,13 @@ export function joinRoom(
     }
     sameName.connected = true
     sameName.name = displayName
+    graceForAbsentWriters(room)
     // Mid-match reclaim: they were already playing; lobby/finished: ensure they play
     if (room.status === 'lobby' || room.status === 'finished') {
       sameName.playing = true
     }
     socketToPlayer.set(socketId, { code: room.code, playerId: sameName.id })
+    maybeAdvance(room)
     touch(room)
     return { room, playerId: sameName.id }
   }
@@ -296,8 +298,8 @@ export function joinRoom(
       room.waitlist = room.waitlist.slice(-24)
     }
     touch(room)
-    trackFunnel('room_full', room.code)
-    trackFunnel('waitlist_join', room.code)
+    trackFunnel('room_full')
+    trackFunnel('waitlist_join')
     return {
       error:
         room.language === 'en'
@@ -397,6 +399,16 @@ export function hydrateRooms(list: Room[]) {
     }
 
     rooms.set(room.code, room)
+
+    // Mid-match after a restart: give everyone the usual grace to reconnect, so the
+    // match neither ends nor moves on without them in the meantime.
+    if (playStatuses.has(room.status)) {
+      for (const p of room.players) {
+        if (!p.playing) continue
+        p.connected = true
+        scheduleSoftDisconnect(room, p.id)
+      }
+    }
   }
 }
 
@@ -570,7 +582,7 @@ export function startGame(code: string, playerId: string): Room | { error: strin
   room.clutchBest = null
   beginRound(room)
   touch(room)
-  trackFunnel('game_start', code)
+  trackFunnel('game_start')
   void recordGameStart()
   return room
 }
@@ -638,12 +650,9 @@ function trackRivalry(room: Room, saboteurId: string, targetId: string) {
 }
 
 function saboteurPlayers(room: Room) {
-  const needed = writers(room)
-  const assigned = Object.keys(room.sabotageTargets)
-  if (room.roundMode === 'doubleSabotage' && assigned.length > 0) {
-    return needed.filter((p) => assigned.includes(p.id))
-  }
-  return needed
+  // Only players who were dealt a text: the double-sabotage victim and anyone who
+  // came back after the texts were dealt have nothing to rewrite.
+  return writers(room).filter((p) => room.sabotageTargets[p.id])
 }
 
 function computeMatchStats(room: Room): MatchStats | null {
@@ -686,6 +695,13 @@ function computeMatchStats(room: Room): MatchStats | null {
   return { topRivalry, mostVoted, clutch }
 }
 
+/** End early because too few players are left. */
+function finishMatch(room: Room) {
+  room.status = 'finished'
+  room.endsAt = 0
+  trackFunnel('game_finished')
+}
+
 function beginRound(room: Room) {
   room.currentRound += 1
   if (room.currentRound > room.roundCount) {
@@ -700,7 +716,7 @@ function beginRound(room: Room) {
     room.votes = {}
     room.roundMode = 'normal'
     room.promptIsPersonal = false
-    trackFunnel('game_finished', room.code)
+    trackFunnel('game_finished')
     return
   }
 
@@ -711,9 +727,7 @@ function beginRound(room: Room) {
       disconnectTimers.has(playerKey(room.code, p.id)),
     )
     if (!waitingGrace) {
-      room.status = 'finished'
-      room.endsAt = 0
-      trackFunnel('game_finished', room.code)
+      finishMatch(room)
       return
     }
     // Keep going with whoever is still connected + in grace (treat grace as present)
@@ -721,9 +735,7 @@ function beginRound(room: Room) {
       (p) => p.connected || disconnectTimers.has(playerKey(room.code, p.id)),
     )
     if (effective.length < 2) {
-      room.status = 'finished'
-      room.endsAt = 0
-      trackFunnel('game_finished', room.code)
+      finishMatch(room)
       return
     }
   }
@@ -808,11 +820,7 @@ export function submitOriginal(
     })
   }
 
-  const needed = writers(room)
-  const done =
-    needed.length > 0 &&
-    needed.every((p) => room.submissions.some((s) => s.authorId === p.id && s.isOriginal))
-  if (done) enterSabotage(room)
+  maybeAdvance(room)
 
   touch(room)
   return room
@@ -1083,6 +1091,8 @@ export function reconnectSocket(
 
   player.connected = true
   socketToPlayer.set(socketId, { code: room.code, playerId })
+  graceForAbsentWriters(room)
+  maybeAdvance(room)
   touch(room)
   return room
 }
@@ -1126,7 +1136,7 @@ export function leaveRoom(
         room.players.find((p) => p.id !== playerId)
       if (next) room.hostId = next.id
     }
-    maybeAdvanceAfterDisconnect(room)
+    maybeAdvance(room)
   }
 
   touch(room)
@@ -1166,9 +1176,26 @@ function maybeTransferHost(room: Room, force = false) {
   if (next) room.hostId = next.id
 }
 
-function maybeAdvanceAfterDisconnect(room: Room) {
+/** Someone is back but too few are here to play: give the others a fresh grace period. */
+function graceForAbsentWriters(room: Room) {
+  if (room.status !== 'write' || writers(room).length >= 2) return
+  for (const p of playingPlayers(room)) {
+    if (!p.connected) scheduleSoftDisconnect(room, p.id)
+  }
+}
+
+/** Move the phase on if nobody present is left to wait for. */
+function maybeAdvance(room: Room) {
   if (room.status === 'write') {
     const needed = writers(room)
+    if (needed.length === 1) {
+      const someoneMayReturn = playingPlayers(room).some(
+        (p) => !p.connected && disconnectTimers.has(playerKey(room.code, p.id)),
+      )
+      // If the last one is only in grace too, nobody is here: keep the match for them.
+      if (!someoneMayReturn && hasActiveSocket(room.code, needed[0]!.id)) finishMatch(room)
+      return
+    }
     if (
       needed.length >= 2 &&
       needed.every((p) => room.submissions.some((s) => s.authorId === p.id && s.isOriginal))
@@ -1180,7 +1207,7 @@ function maybeAdvanceAfterDisconnect(room: Room) {
   if (room.status === 'sabotage') {
     const needed = saboteurPlayers(room)
     if (
-      needed.length >= 1 &&
+      writers(room).length >= 1 &&
       needed.every((p) => room.submissions.some((s) => s.authorId === p.id && !s.isOriginal))
     ) {
       enterVote(room)

@@ -35,8 +35,6 @@ const counters: Counters = {
   party_renew_click: 0,
 }
 
-const recent: { event: FunnelEvent; at: number; meta?: string }[] = []
-
 /** Games started today in Europe/Stockholm (resets at midnight SE). */
 let stockholmDayKey = ''
 let gamesTonight = 0
@@ -58,15 +56,12 @@ function rollStockholmDay() {
   }
 }
 
-export function trackFunnel(event: FunnelEvent, meta?: string) {
-  if (!(event in counters)) return
+export function trackFunnel(event: FunnelEvent) {
   counters[event] += 1
   if (event === 'game_start') {
     rollStockholmDay()
     gamesTonight += 1
   }
-  recent.push({ event, at: Date.now(), meta: meta?.slice(0, 40) })
-  if (recent.length > 200) recent.shift()
 }
 
 export function publicActivity(live?: {
@@ -97,6 +92,5 @@ export function funnelSnapshot() {
           ? Math.round((counters.checkout_start / counters.room_full) * 1000) / 10
           : null,
     },
-    recent: recent.slice(-30),
   }
 }
