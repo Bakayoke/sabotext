@@ -1323,7 +1323,7 @@ function SabotagePhase({ room, s, tvMode }: { room: PublicRoom; s: ReturnType<ty
         <RoundModeBanner room={room} s={s} />
         <PromptCard room={room} s={s} />
         <div className="pulse-dot" />
-        <h2>{skipSabotage && !tvMode ? s.waitingDoubleVictim : s.waitingSabotage}</h2>
+        <h2>{skipSabotage && !tvMode && room.roundMode === 'doubleSabotage' ? s.waitingDoubleVictim : s.waitingSabotage}</h2>
         <WaitFun
           room={room}
           s={s}
